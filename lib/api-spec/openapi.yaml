@@ -1,0 +1,478 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: library
+    description: Saved media library
+  - name: metadata
+    description: Film, series, book and music metadata lookup
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /library:
+    get:
+      operationId: listLibraryItems
+      tags: [library]
+      summary: List saved media
+      parameters:
+        - name: mediaType
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/MediaType"
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Saved media
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LibraryItem"
+    post:
+      operationId: createLibraryItem
+      tags: [library]
+      summary: Add media to the library
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LibraryItemInput"
+      responses:
+        "201":
+          description: Added media
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryItem"
+        "409":
+          description: Item is already in the library
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /library/summary:
+    get:
+      operationId: getLibrarySummary
+      tags: [library]
+      summary: Get library totals and recently added media
+      responses:
+        "200":
+          description: Library summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibrarySummary"
+  /library/{id}:
+    patch:
+      operationId: updateLibraryItem
+      tags: [library]
+      summary: Update a saved media item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LibraryItemUpdate"
+      responses:
+        "200":
+          description: Updated media
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryItem"
+        "404":
+          description: Item not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deleteLibraryItem
+      tags: [library]
+      summary: Remove media from the library
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Removed
+        "404":
+          description: Item not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /metadata/search:
+    get:
+      operationId: searchMetadata
+      tags: [metadata]
+      summary: Search TMDB for films or series
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: mediaType
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [movie, tv]
+      responses:
+        "200":
+          description: Matching titles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MetadataSearchResult"
+        "503":
+          description: Metadata lookup is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Metadata provider returned an error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /metadata/status:
+    get:
+      operationId: getMetadataStatus
+      tags: [metadata]
+      summary: Check metadata provider setup
+      responses:
+        "200":
+          description: Provider configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetadataStatus"
+  /metadata/catalog-search:
+    get:
+      operationId: searchCatalogMetadata
+      tags: [metadata]
+      summary: Search Google Books for books or MusicBrainz for tracks
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+        - name: mediaType
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [music, book]
+      responses:
+        "200":
+          description: Matching books or music tracks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CatalogSearchResult"
+        "502":
+          description: Metadata provider returned an error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /metadata/catalog-details/{provider}/{id}:
+    get:
+      operationId: getCatalogMetadataDetails
+      tags: [metadata]
+      summary: Get ratings and details for a selected music release or track
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [musicbrainz, musicbrainz-track]
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Detailed metadata with community rating when available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogSearchResult"
+        "404":
+          description: Item not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Metadata provider returned an error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /metadata/{mediaType}/{tmdbId}:
+    get:
+      operationId: getMetadataDetails
+      tags: [metadata]
+      summary: Get TMDB details and IMDb and Rotten Tomatoes ratings
+      parameters:
+        - name: mediaType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [movie, tv]
+        - name: tmdbId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Detailed metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetadataDetails"
+        "404":
+          description: Title not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Metadata lookup is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Metadata provider returned an error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    MediaType:
+      type: string
+      enum: [movie, tv, music, book]
+    LibraryStatus:
+      type: string
+      enum: [planned, in_library, watched, finished]
+    LibraryItem:
+      type: object
+      required: [id, mediaType, title, genres, cast, status, isFavorite, addedAt]
+      properties:
+        id: { type: string, format: uuid }
+        mediaType: { $ref: "#/components/schemas/MediaType" }
+        title: { type: string }
+        creator: { type: ["string", "null"] }
+        releaseYear: { type: ["integer", "null"] }
+        overview: { type: ["string", "null"] }
+        posterUrl: { type: ["string", "null"] }
+        backdropUrl: { type: ["string", "null"] }
+        genres:
+          type: array
+          items: { type: string }
+        cast:
+          type: array
+          items: { type: string }
+        director: { type: ["string", "null"] }
+        tmdbId: { type: ["integer", "null"] }
+        imdbId: { type: ["string", "null"] }
+        imdbRating: { type: ["number", "null"] }
+        rottenTomatoesScore: { type: ["integer", "null"] }
+        tmdbRating: { type: ["number", "null"] }
+        sourceId: { type: ["string", "null"] }
+        sourceProvider: { type: ["string", "null"] }
+        sourceRating: { type: ["number", "null"] }
+        sourceRatingCount: { type: ["integer", "null"] }
+        sourceUrl: { type: ["string", "null"] }
+        isbn: { type: ["string", "null"] }
+        pages: { type: ["integer", "null"] }
+        format: { type: ["string", "null"] }
+        status: { $ref: "#/components/schemas/LibraryStatus" }
+        isFavorite: { type: boolean }
+        addedAt: { type: string, format: date-time }
+    LibraryItemInput:
+      type: object
+      required: [mediaType, title]
+      properties:
+        mediaType: { $ref: "#/components/schemas/MediaType" }
+        title: { type: string, minLength: 1, maxLength: 300 }
+        creator: { type: ["string", "null"] }
+        releaseYear: { type: ["integer", "null"] }
+        overview: { type: ["string", "null"] }
+        posterUrl: { type: ["string", "null"] }
+        backdropUrl: { type: ["string", "null"] }
+        genres:
+          type: array
+          items: { type: string }
+        cast:
+          type: array
+          items: { type: string }
+        director: { type: ["string", "null"] }
+        tmdbId: { type: ["integer", "null"] }
+        imdbId: { type: ["string", "null"] }
+        imdbRating: { type: ["number", "null"] }
+        rottenTomatoesScore: { type: ["integer", "null"] }
+        tmdbRating: { type: ["number", "null"] }
+        sourceId: { type: ["string", "null"] }
+        sourceProvider: { type: ["string", "null"] }
+        sourceRating: { type: ["number", "null"] }
+        sourceRatingCount: { type: ["integer", "null"] }
+        sourceUrl: { type: ["string", "null"] }
+        isbn: { type: ["string", "null"] }
+        pages: { type: ["integer", "null"] }
+        format: { type: ["string", "null"] }
+        status:
+          $ref: "#/components/schemas/LibraryStatus"
+        isFavorite:
+          type: boolean
+    LibraryItemUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        status: { $ref: "#/components/schemas/LibraryStatus" }
+        isFavorite: { type: boolean }
+    LibrarySummary:
+      type: object
+      required: [total, movies, series, music, books, recentItems]
+      properties:
+        total: { type: integer }
+        movies: { type: integer }
+        series: { type: integer }
+        music: { type: integer }
+        books: { type: integer }
+        recentItems:
+          type: array
+          items: { $ref: "#/components/schemas/LibraryItem" }
+    MetadataSearchResult:
+      type: object
+      required: [tmdbId, mediaType, title, genres, cast]
+      properties:
+        tmdbId: { type: integer }
+        mediaType:
+          type: string
+          enum: [movie, tv]
+        title: { type: string }
+        releaseYear: { type: ["integer", "null"] }
+        overview: { type: ["string", "null"] }
+        posterUrl: { type: ["string", "null"] }
+        backdropUrl: { type: ["string", "null"] }
+        genres:
+          type: array
+          items: { type: string }
+        cast:
+          type: array
+          items: { type: string }
+        tmdbRating: { type: ["number", "null"] }
+    MetadataDetails:
+      allOf:
+        - $ref: "#/components/schemas/MetadataSearchResult"
+        - type: object
+          required: [director, imdbId, imdbRating, rottenTomatoesScore, runtime]
+          properties:
+            director: { type: ["string", "null"] }
+            imdbId: { type: ["string", "null"] }
+            imdbRating: { type: ["number", "null"] }
+            rottenTomatoesScore: { type: ["integer", "null"] }
+            runtime: { type: ["integer", "null"] }
+    MetadataStatus:
+      type: object
+      required: [tmdbConfigured, omdbConfigured, googleBooksAvailable, musicBrainzAvailable]
+      properties:
+        tmdbConfigured: { type: boolean }
+        omdbConfigured: { type: boolean }
+        googleBooksAvailable: { type: boolean }
+        musicBrainzAvailable: { type: boolean }
+    CatalogSearchResult:
+      type: object
+      required: [id, mediaType, provider, title, genres, rating, ratingCount, creator, releaseYear, overview, posterUrl, sourceUrl, isbn, pages, format]
+      properties:
+        id: { type: string }
+        mediaType:
+          type: string
+          enum: [music, book]
+        provider:
+          type: string
+          enum: [musicbrainz, musicbrainz-track, google-books]
+        title: { type: string }
+        creator: { type: ["string", "null"] }
+        releaseYear: { type: ["integer", "null"] }
+        overview: { type: ["string", "null"] }
+        posterUrl: { type: ["string", "null"] }
+        genres:
+          type: array
+          items: { type: string }
+        rating: { type: ["number", "null"] }
+        ratingCount: { type: ["integer", "null"] }
+        sourceUrl: { type: ["string", "null"] }
+        isbn: { type: ["string", "null"] }
+        pages: { type: ["integer", "null"] }
+        format: { type: ["string", "null"] }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+
